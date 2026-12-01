@@ -29,9 +29,10 @@ class RegisterRequest extends FormRequest
             'password' => [
                 'required',
                 'confirmed',
-                Password::min(12),
-                'max:72',
-                Password::default(),
+                Password::min(12)
+                    ->mixedCase()
+                    ->numbers()
+                    ->symbols(),
             ],
         ];
     }
