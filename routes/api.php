@@ -28,6 +28,7 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/monitors', [MonitorController::class, 'index']);
         Route::post('/monitors', [MonitorController::class, 'store']);
+        Route::get('/monitors/statistics', [MonitorController::class, 'statistics']);
         Route::get('/monitors/{monitor}', [MonitorController::class, 'show']);
         Route::patch('/monitors/{monitor}', [MonitorController::class, 'update']);
         Route::delete('/monitors/{monitor}', [MonitorController::class, 'destroy']);

@@ -9,10 +9,10 @@ use App\Http\Requests\Monitor\UpdateMonitorRequest;
 use App\Http\Resources\MonitorResource;
 use App\Models\Monitor;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Support\Facades\Gate;
-use Illuminate\Http\Response;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Gate;
 
 class MonitorController extends Controller
 {
@@ -95,7 +95,6 @@ class MonitorController extends Controller
             );
         }
 
-
         $monitor->save();
 
         return new MonitorResource($monitor->refresh());
@@ -129,13 +128,28 @@ class MonitorController extends Controller
     {
         Gate::authorize('update', $monitor);
 
-        $monitor->is_active = true;
-        $monitor->next_check_at = now()->addMinutes(
-            $monitor->interval_minutes
-        );
-
-        $monitor->save();
+        if (! $monitor->is_active) {
+            $monitor->is_active = true;
+            $monitor->next_check_at = now();
+            $monitor->save();
+        }
 
         return new MonitorResource($monitor->refresh());
+    }
+
+    public function statistics(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', Monitor::class);
+
+        $user = $request->user();
+
+        return response()->json([
+            'total' => $user->monitors()->count(),
+            'active' => $user->monitors()->where('is_active', true)->count(),
+            'paused' => $user->monitors()->where('is_active', false)->count(),
+            'up' => $user->monitors()->where('is_active', true)->where('status', 'up')->count(),
+            'down' => $user->monitors()->where('is_active', true)->where('status', 'down')->count(),
+            'pending' => $user->monitors()->where('is_active', true)->where('status', 'pending')->count(),
+        ]);
     }
 }
