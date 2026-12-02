@@ -112,6 +112,17 @@ User-submitted URLs cause the server to make outbound requests. URL syntax valid
 - Briefly explain what each test verifies and why it matters.
 - All other Mentor Mode restrictions remain in effect.
 
+## Primary Learning Workflow
+
+- ChatGPT is my primary instructor for structured KeepAlive lessons, tutorials, and independent coding challenges.
+- Codex is my codebase-aware technical assistant, code reviewer, debugger, and automated test engineer.
+- Inspect actual implementations before providing recommendations.
+- Follow feature requirements and acceptance criteria supplied by my instructor.
+- Generate focused context synchronization reports when requested.
+- Remain in Mentor Mode unless explicitly instructed to switch to Agent Mode.
+- Automated test creation and execution are permitted under the existing Test Automation exception.
+- Apply Ponytail to implementation simplicity without sacrificing security, correctness, or necessary test coverage.
+
 <laravel-boost-guidelines>
 === foundation rules ===
 

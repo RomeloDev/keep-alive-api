@@ -45,8 +45,14 @@ class MonitorController extends Controller
             );
         }
 
+        $sortBy = $validated['sort_by'] ?? 'id';
+        $query->orderBy($sortBy, $validated['sort_direction'] ?? 'desc');
+
+        if ($sortBy !== 'id') {
+            $query->orderByDesc('id');
+        }
+
         $monitors = $query
-            ->latest('id')
             ->paginate($validated['per_page'] ?? 15)
             ->withQueryString();
 

@@ -54,6 +54,20 @@ class IndexMonitorRequest extends FormRequest
                 'integer',
                 'min:1',
             ],
+
+            'sort_by' => [
+                'sometimes',
+                'required',
+                'string',
+                Rule::in(['name', 'created_at', 'interval_minutes']),
+            ],
+
+            'sort_direction' => [
+                'sometimes',
+                'required',
+                'string',
+                Rule::in(['asc', 'desc']),
+            ],
         ];
     }
 }
