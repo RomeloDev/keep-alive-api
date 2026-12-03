@@ -38,7 +38,7 @@ class PublicIpv4Resolver
                 );
             }
 
-            $address[] = $ip;
+            $addresses[] = $ip;
         }
 
         if ($addresses === []) {

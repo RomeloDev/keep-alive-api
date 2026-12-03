@@ -19,8 +19,9 @@ class SecureMonitorHttpClient
     ) {}
 
     public function get(
-        string  $url,
-        int $timeoutSeconds
+        string $url,
+        int $timeoutSeconds,
+        ?int $deadline = null,
     ): Response {
         if (config('keepalive.outbound_enabled') !== true) {
             throw new RuntimeException(
@@ -42,9 +43,11 @@ class SecureMonitorHttpClient
             );
         }
 
+        $this->ensureTimeRemains($deadline);
         $ip = $this->resolver->resolve(
             $destination['host']
         );
+        $this->ensureTimeRemains($deadline);
 
         return $this->transport->get(
             $destination['url'],
@@ -53,4 +56,10 @@ class SecureMonitorHttpClient
         );
     }
 
+    private function ensureTimeRemains(?int $deadline): void
+    {
+        if ($deadline !== null && hrtime(true) >= $deadline) {
+            throw new RuntimeException('The monitor check exceeded its deadline.');
+        }
+    }
 }

@@ -174,7 +174,15 @@ it('preserves monitor settings and scheduling fields', function (bool $isActive)
     $expected = $this->monitor->only($fields);
     Http::fake([$this->monitor->url => Http::response(status: 204)]);
 
-    $this->service->check($this->monitor, fn () => Http::get($this->monitor->url));
+    $runCheck = fn () => $this->service->check($this->monitor, fn () => Http::get($this->monitor->url));
+
+    if ($isActive) {
+        $runCheck();
+        $this->assertDatabaseCount('health_checks', 1);
+    } else {
+        expect($runCheck)->toThrow(RuntimeException::class, 'The monitor was paused before the check completed.');
+        $this->assertDatabaseCount('health_checks', 0);
+    }
 
     expect($this->monitor->fresh()->only($fields))->toEqual($expected);
 })->with([
@@ -198,11 +206,20 @@ it('rolls back both writes when saving the monitor fails after its update', func
         ->and($monitor->last_checked_at)->toBeNull();
 });
 
-it('sends the HTTP request before opening the write transaction', function () {
+it('sends HTTP before the write transaction and reads the monitor before creating history', function () {
     $transactionLevel = DB::transactionLevel();
+    $operations = [];
+
+    Monitor::retrieved(static function () use (&$operations): void {
+        $operations[] = ['read monitor', DB::transactionLevel()];
+    });
+    HealthCheck::creating(static function () use (&$operations): void {
+        $operations[] = ['create history', DB::transactionLevel()];
+    });
+
     Http::fake([
-        $this->monitor->url => static function () use ($transactionLevel) {
-            expect(DB::transactionLevel())->toBe($transactionLevel);
+        $this->monitor->url => static function () use (&$operations) {
+            $operations[] = ['send HTTP', DB::transactionLevel()];
 
             return Http::response(status: 204);
         },
@@ -210,6 +227,11 @@ it('sends the HTTP request before opening the write transaction', function () {
 
     $this->service->check($this->monitor, fn () => Http::get($this->monitor->url));
 
+    expect($operations)->toBe([
+        ['send HTTP', $transactionLevel],
+        ['read monitor', $transactionLevel + 1],
+        ['create history', $transactionLevel + 1],
+    ]);
     Http::assertSentCount(1);
 });
 

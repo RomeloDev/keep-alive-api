@@ -6,6 +6,9 @@ use App\Models\Monitor;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use App\Services\MonitorUrlPolicy;
+use Closure;
+use InvalidArgumentException;
 
 class StoreMonitorRequest extends FormRequest
 {
@@ -32,10 +35,23 @@ class StoreMonitorRequest extends FormRequest
             ],
 
             'url' => [
+                'bail',
                 'required',
                 'string',
                 'max:2048',
                 'url:http,https',
+
+                function (
+                    string $attribute,
+                    mixed $value,
+                    Closure $fail,
+                ): void {
+                    try {
+                        app(MonitorUrlPolicy::class)->validate($value);
+                    } catch (InvalidArgumentException $exception) {
+                        $fail($exception->getMessage());
+                    }
+                }
             ],
 
             'interval_minutes' => [

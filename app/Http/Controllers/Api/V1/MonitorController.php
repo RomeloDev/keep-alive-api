@@ -12,7 +12,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use RuntimeException;
 
 class MonitorController extends Controller
 {
@@ -88,22 +90,52 @@ class MonitorController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(UpdateMonitorRequest $request, Monitor $monitor): MonitorResource
-    {
-        $monitor->fill($request->validated());
+    public function update(
+        UpdateMonitorRequest $request,
+        Monitor $monitor
+    ): MonitorResource {
+        $validated = $request->validated();
 
-        if (
-            $monitor->isDirty('interval_minutes')
-            && $monitor->is_active
-        ) {
-            $monitor->next_check_at = now()->addMinutes(
-                $monitor->interval_minutes
-            );
-        }
+        $updatedMonitor = DB::transaction(
+            function () use ($monitor, $validated): Monitor {
+                $lockedMonitor = Monitor::query()
+                    ->lockForUpdate()
+                    ->findOrFail($monitor->getKey());
 
-        $monitor->save();
+                Gate::authorize('update', $lockedMonitor);
 
-        return new MonitorResource($monitor->refresh());
+                $lockedMonitor->fill($validated);
+
+                $intervalChanged = $lockedMonitor
+                    ->isDirty('interval_minutes');
+
+                $timeoutChanged = $lockedMonitor
+                    ->isDirty('timeout_seconds');
+
+                if ($intervalChanged) {
+                    $lockedMonitor->next_check_at =
+                        $lockedMonitor->is_active
+                            ? now('UTC')->addMinutes(
+                                $lockedMonitor->interval_minutes
+                            )
+                            : null;
+                }
+
+                if ($intervalChanged || $timeoutChanged) {
+                    $lockedMonitor->schedule_version++;
+                }
+
+                if (! $lockedMonitor->save()) {
+                    throw new RuntimeException(
+                        'Failed to update monitor.'
+                    );
+                }
+
+                return $lockedMonitor->refresh();
+            }
+        );
+
+        return new MonitorResource($updatedMonitor);
     }
 
     /**
@@ -122,25 +154,63 @@ class MonitorController extends Controller
     {
         Gate::authorize('update', $monitor);
 
-        $monitor->is_active = false;
-        $monitor->next_check_at = null;
+        $updatedMonitor = DB::transaction(
+            function () use ($monitor): Monitor {
+                $lockedMonitor = Monitor::query()
+                    ->lockForUpdate()
+                    ->findOrFail($monitor->getKey());
 
-        $monitor->save();
+                Gate::authorize('update', $lockedMonitor);
 
-        return new MonitorResource($monitor->refresh());
+                if ($lockedMonitor->is_active || $lockedMonitor->next_check_at !== null) {
+                    $lockedMonitor->schedule_version++;
+                }
+
+                $lockedMonitor->is_active = false;
+                $lockedMonitor->next_check_at = null;
+
+                if (! $lockedMonitor->save()) {
+                    throw new RuntimeException(
+                        'Failed to pause monitor.'
+                    );
+                }
+
+                return $lockedMonitor->refresh();
+            }
+        );
+
+        return new MonitorResource($updatedMonitor);
     }
 
     public function resume(Monitor $monitor): MonitorResource
     {
         Gate::authorize('update', $monitor);
 
-        if (! $monitor->is_active) {
-            $monitor->is_active = true;
-            $monitor->next_check_at = now();
-            $monitor->save();
-        }
+        $updatedMonitor = DB::transaction(
+            function () use ($monitor): Monitor {
+                $lockedMonitor = Monitor::query()
+                    ->lockForUpdate()
+                    ->findOrFail($monitor->getKey());
 
-        return new MonitorResource($monitor->refresh());
+                Gate::authorize('update', $lockedMonitor);
+
+                if (! $lockedMonitor->is_active) {
+                    $lockedMonitor->is_active = true;
+                    $lockedMonitor->next_check_at = now('UTC');
+                    $lockedMonitor->schedule_version++;
+
+                    if (! $lockedMonitor->save()) {
+                        throw new RuntimeException(
+                            'Failed to resume monitor.'
+                        );
+                    }
+                }
+
+                return $lockedMonitor->refresh();
+            }
+        );
+
+        return new MonitorResource($updatedMonitor);
     }
 
     public function statistics(Request $request): JsonResponse
